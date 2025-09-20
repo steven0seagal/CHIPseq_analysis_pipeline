@@ -1,0 +1,14 @@
+name: chipseq-peaks
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.10
+  - macs3=3.0.0
+  - deeptools=3.5.2
+  - bedtools=2.30.0
+  - numpy
+  - scipy
+  - matplotlib
+  - pysam

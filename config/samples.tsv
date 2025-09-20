@@ -1,0 +1,7 @@
+sample	condition	replicate	fastq_path	control_sample	peak_type
+CTCF_Treated_Rep1	Treated	1	data/CTCF_Treated_Rep1.fastq.gz	Input_Treated_Rep1	narrow
+CTCF_Treated_Rep2	Treated	2	data/CTCF_Treated_Rep2.fastq.gz	Input_Treated_Rep2	narrow
+Input_Treated_Rep1	Treated	1	data/Input_Treated_Rep1.fastq.gz		narrow
+Input_Treated_Rep2	Treated	2	data/Input_Treated_Rep2.fastq.gz		narrow
+H3K27ac_KO_Rep1	KO	1	data/H3K27ac_KO_Rep1.fastq.gz	Input_KO_Rep1	broad
+Input_KO_Rep1	KO	1	data/Input_KO_Rep1.fastq.gz		broad

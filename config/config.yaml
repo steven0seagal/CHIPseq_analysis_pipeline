@@ -1,0 +1,206 @@
+# ChIP-seq Analysis Pipeline Configuration
+#
+# This file contains all configurable parameters for the ChIP-seq analysis pipeline.
+# Modify these settings according to your specific analysis requirements.
+
+# =============================================================================
+# Resource Paths
+# =============================================================================
+# Paths to static resources required for the analysis
+resources:
+  # Bowtie2 genome index (path prefix, without .1.bt2 extension)
+  # Example: "/path/to/genomes/hg38/hg38"
+  genome_index: "/path/to/genome/index/hg38"
+
+  # Adapter sequences file for Trimmomatic
+  # You can use the provided adapters or specify your own
+  adapter_file: "resources/adapters/TruSeq3-SE.fa"
+
+  # Reference genome FASTA file (needed for some downstream analyses)
+  genome_fasta: "/path/to/genome/hg38.fa"
+
+  # Chromosome sizes file (optional, for some visualizations)
+  chrom_sizes: "/path/to/genome/hg38.chrom.sizes"
+
+# =============================================================================
+# Global Analysis Parameters
+# =============================================================================
+params:
+  # Number of threads/cores to use for multi-threaded tools
+  threads: 8
+
+  # Effective genome size for MACS3 peak calling
+  # Common values: hs (human), mm (mouse), ce (C. elegans), dm (Drosophila)
+  # Or specify exact size: 2700000000 (for human hg38)
+  genome_size: "hs"
+
+  # Mapping quality cutoff for filtering aligned reads
+  # Reads with MAPQ < this value will be filtered out
+  mapq_cutoff: 30
+
+  # Remove duplicate reads (true/false)
+  remove_duplicates: true
+
+# =============================================================================
+# Tool-Specific Parameters
+# =============================================================================
+
+# Trimmomatic settings for adapter and quality trimming
+trimmomatic:
+  # Adapter clipping settings
+  clip_settings: "ILLUMINACLIP:{adapter_file}:2:30:10"
+
+  # Remove leading low quality bases (below this threshold)
+  leading_quality: 3
+
+  # Remove trailing low quality bases (below this threshold)
+  trailing_quality: 3
+
+  # Sliding window trimming: window_size:required_quality
+  sliding_window: "4:15"
+
+  # Minimum length of reads to keep after trimming
+  min_len: 36
+
+# Bowtie2 alignment parameters
+bowtie2:
+  # Additional parameters for bowtie2
+  # Example: "--very-sensitive --no-discordant --no-mixed"
+  extra_params: ""
+
+  # Maximum insert size for paired-end reads (if applicable)
+  max_insert: 2000
+
+# MACS3 peak calling parameters
+macs3:
+  # Q-value (FDR) cutoff for narrow peaks
+  q_value_narrow: 0.01
+
+  # Q-value cutoff for broad peaks
+  broad_cutoff: 0.1
+
+  # Additional parameters for MACS3
+  # Example: "--keep-dup all --call-summits"
+  extra_params: ""
+
+  # Extend reads to this length (0 = auto-detect from data)
+  extsize: 0
+
+  # Shift reads by this amount (for single-end data)
+  shift: 0
+
+# deepTools parameters for BigWig generation
+deeptools:
+  # Bin size for coverage calculation (base pairs)
+  bin_size: 10
+
+  # Normalization method
+  # Options: BPM (Bins Per Million), CPM (Counts Per Million), RPKM, RPGC, None
+  normalization: "BPM"
+
+  # Smooth values over this many bins
+  smooth_length: 0
+
+  # Additional parameters for bamCoverage
+  extra_params: ""
+
+# HOMER parameters for annotation and motif discovery
+homer:
+  # Size of regions for motif discovery (bp)
+  motif_size: 200
+
+  # Number of motifs to find
+  num_motifs: 25
+
+  # Additional parameters for findMotifsGenome.pl
+  motif_extra_params: "-mask"
+
+  # Additional parameters for annotatePeaks.pl
+  annotation_extra_params: "-go"
+
+# SAMtools parameters
+samtools:
+  # Additional filtering flags (bitwise)
+  # 1804 = unmapped + mate unmapped + not primary + fails QC + duplicate
+  filter_flags: 1804
+
+  # Include only reads with these flags (0 = no requirement)
+  include_flags: 0
+
+# =============================================================================
+# Quality Control Parameters
+# =============================================================================
+
+# FastQC parameters
+fastqc:
+  # Additional parameters for FastQC
+  extra_params: ""
+
+# MultiQC parameters
+multiqc:
+  # Title for the MultiQC report
+  title: "ChIP-seq Analysis Report"
+
+  # Additional parameters for MultiQC
+  extra_params: ""
+
+# =============================================================================
+# Output and Logging
+# =============================================================================
+
+# Output directory structure
+output:
+  # Keep intermediate files (true/false)
+  keep_intermediates: false
+
+  # Compress output files when possible
+  compress_outputs: true
+
+# Logging parameters
+logging:
+  # Log level (DEBUG, INFO, WARNING, ERROR)
+  level: "INFO"
+
+  # Include timestamps in logs
+  timestamps: true
+
+# =============================================================================
+# Cluster/HPC Configuration (optional)
+# =============================================================================
+
+# Cluster submission parameters (modify according to your HPC system)
+cluster:
+  # Default partition/queue
+  partition: "general"
+
+  # Default wall time
+  walltime: "24:00:00"
+
+  # Default memory per job
+  memory: "8G"
+
+  # Account/project (if required)
+  account: ""
+
+# =============================================================================
+# Advanced Parameters
+# =============================================================================
+
+# Parameters for specific experimental designs
+experimental:
+  # Spike-in normalization (true/false)
+  spike_in: false
+
+  # Spike-in genome (if using spike-in normalization)
+  spike_in_genome: "dm6"
+
+  # Paired-end data (true/false)
+  paired_end: false
+
+# Custom genome annotations (optional)
+annotations:
+  # GTF/GFF file for gene annotations
+  gtf_file: ""
+
+  # BED file with custom regions of interest
+  custom_regions: ""

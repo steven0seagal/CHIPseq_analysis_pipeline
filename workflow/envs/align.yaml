@@ -1,0 +1,10 @@
+name: chipseq-align
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.10
+  - bowtie2=2.5.1
+  - samtools=1.17
+  - picard=2.27.4

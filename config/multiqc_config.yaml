@@ -1,0 +1,91 @@
+# MultiQC Configuration for ChIP-seq Pipeline
+
+# Report settings
+title: "ChIP-seq Analysis Quality Control Report"
+subtitle: "Comprehensive quality metrics for ChIP-seq data processing"
+intro_text: "This report summarizes quality control metrics for all steps of the ChIP-seq analysis pipeline."
+
+# Appearance
+template: 'default'
+
+# Report sections to include
+report_section_order:
+  - 'fastqc':
+      order: 1000
+  - 'trimmomatic':
+      order: 900
+  - 'bowtie2':
+      order: 800
+  - 'samtools':
+      order: 700
+  - 'macs':
+      order: 600
+  - 'deeptools':
+      order: 500
+
+# Sample name cleaning
+sample_names_rename_buttons:
+  - '.fastq.gz'
+  - '.fastq'
+  - '.fq.gz'
+  - '.fq'
+  - '.bam'
+  - '.sam'
+  - '_R1'
+  - '_R2'
+  - '_001'
+
+# Custom sample name regex
+sample_names_rename:
+  - type: 'regex'
+    pattern: '^(.+)\.trimmed$'
+    replacement: '\1'
+  - type: 'regex'
+    pattern: '^(.+)\.filtered$'
+    replacement: '\1'
+
+# Module order and settings
+module_order:
+  - fastqc
+  - trimmomatic
+  - bowtie2
+  - samtools
+  - macs
+
+# FastQC settings
+fastqc_config:
+  fastqc_theoretical_gc: 'hg38_genome'
+
+# Trimmomatic settings
+trimmomatic_config:
+  trimmomatic_hide_input_reads: true
+
+# Bowtie2 settings
+bowtie2_config:
+  bowtie2_pe_hide_unaligned: true
+
+# General settings
+remove_sections:
+  - 'software_versions'
+
+run_modules:
+  - 'fastqc'
+  - 'trimmomatic'
+  - 'bowtie2'
+  - 'samtools'
+  - 'macs'
+
+# File search patterns
+sp:
+  fastqc/zip:
+    fn: '*_fastqc.zip'
+  trimmomatic:
+    fn: '*.log'
+    contents: 'TrimmomaticSE'
+  bowtie2:
+    fn: '*.log'
+    contents: 'overall alignment rate'
+  samtools/stats:
+    fn: '*.stats'
+  macs2:
+    fn: '*_peaks.xls'

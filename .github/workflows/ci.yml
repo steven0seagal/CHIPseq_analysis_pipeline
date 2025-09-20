@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: [3.8, 3.9, '3.10', '3.11']
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Miniconda
+      uses: conda-incubator/setup-miniconda@v2
+      with:
+        auto-update-conda: true
+        python-version: ${{ matrix.python-version }}
+        miniforge-variant: Mambaforge
+        channels: conda-forge,bioconda,defaults
+        use-mamba: true
+
+    - name: Install dependencies
+      shell: bash -l {0}
+      run: |
+        mamba env create -f environment.yml
+        conda activate chipseq-pipeline
+
+    - name: Test Bash script syntax
+      shell: bash -l {0}
+      run: |
+        conda activate chipseq-pipeline
+        bash -n scripts/chipseq_pipeline.sh
+        bash -n scripts/run_pipeline.sh
+
+    - name: Test Snakemake workflow syntax
+      shell: bash -l {0}
+      run: |
+        conda activate chipseq-pipeline
+        snakemake --lint workflow/Snakefile
+
+    - name: Run unit tests
+      shell: bash -l {0}
+      run: |
+        conda activate chipseq-pipeline
+        pytest tests/unit/ -v
+
+    - name: Run integration tests
+      shell: bash -l {0}
+      run: |
+        conda activate chipseq-pipeline
+        bash tests/integration/test_bash_pipeline.sh
+
+    - name: Test Snakemake dry-run
+      shell: bash -l {0}
+      run: |
+        conda activate chipseq-pipeline
+        cd tests/integration
+        snakemake --use-conda --dry-run --cores 1
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Build Docker image
+      run: |
+        docker build -t chipseq-pipeline:test .
+
+    - name: Test Docker image
+      run: |
+        docker run --rm chipseq-pipeline:test bash -c "which fastqc && which snakemake"
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+
+    - name: Install documentation dependencies
+      run: |
+        pip install sphinx sphinx-rtd-theme myst-parser
+
+    - name: Build documentation
+      run: |
+        cd docs
+        make html
+
+    - name: Check for broken links
+      run: |
+        cd docs
+        make linkcheck

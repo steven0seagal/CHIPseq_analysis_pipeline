@@ -1,0 +1,65 @@
+name: chipseq-pipeline
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  # Core pipeline tools
+  - python=3.10
+  - snakemake=7.24.0
+  - pandas=2.0.0
+  - numpy=1.24.0
+
+  # Quality control
+  - fastqc=0.12.1
+  - trimmomatic=0.39
+  - multiqc=1.14
+
+  # Alignment
+  - bowtie2=2.5.1
+  - samtools=1.17
+  - picard=2.27.4
+
+  # Peak calling and analysis
+  - macs3=3.0.0
+  - deeptools=3.5.2
+  - bedtools=2.30.0
+
+  # Downstream analysis
+  - homer=4.11
+  - perl=5.32.1
+
+  # R and Bioconductor packages
+  - r-base=4.2.3
+  - bioconductor-diffbind
+  - bioconductor-chipseeker
+  - bioconductor-clusterprofiler
+  - bioconductor-org.hs.eg.db
+  - r-ggplot2
+  - r-dplyr
+  - r-readr
+  - r-devtools
+
+  # Testing and development
+  - pytest=7.2.0
+  - black=23.1.0
+  - flake8=6.0.0
+
+  # Documentation
+  - sphinx=5.3.0
+  - sphinx_rtd_theme=1.2.0
+
+  # Utilities
+  - wget=1.21.3
+  - curl=7.88.1
+  - git=2.39.2
+
+  # Jupyter for notebooks
+  - jupyter=1.0.0
+  - ipykernel=6.21.2
+
+  # Additional dependencies via pip
+  - pip=23.0.1
+  - pip:
+    - cutadapt==4.2
+    - myst-parser==0.19.1

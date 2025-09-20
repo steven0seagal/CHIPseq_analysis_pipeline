@@ -1,0 +1,4 @@
+SampleID,Tissue,Factor,Condition,Replicate,bamReads,ControlID,bamControl,Peaks,PeakCaller
+CTCF_Treated_Rep1,Brain,CTCF,Treated,1,results/04_processed_bam/CTCF_Treated_Rep1.filtered.bam,Input_Treated_Rep1,results/04_processed_bam/Input_Treated_Rep1.filtered.bam,results/05_peak_calling/CTCF_Treated_Rep1/CTCF_Treated_Rep1_peaks.narrowPeak,macs
+CTCF_Treated_Rep2,Brain,CTCF,Treated,2,results/04_processed_bam/CTCF_Treated_Rep2.filtered.bam,Input_Treated_Rep2,results/04_processed_bam/Input_Treated_Rep2.filtered.bam,results/05_peak_calling/CTCF_Treated_Rep2/CTCF_Treated_Rep2_peaks.narrowPeak,macs
+CTCF_KO_Rep1,Brain,CTCF,KO,1,results/04_processed_bam/CTCF_KO_Rep1.filtered.bam,Input_KO_Rep1,results/04_processed_bam/Input_KO_Rep1.filtered.bam,results/05_peak_calling/CTCF_KO_Rep1/CTCF_KO_Rep1_peaks.narrowPeak,macs

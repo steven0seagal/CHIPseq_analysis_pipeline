@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+
+"""
+ChIP-seq Analysis Pipeline - Snakemake Workflow
+
+A comprehensive, production-grade Snakemake workflow for ChIP-seq data analysis.
+This workflow provides reproducible, scalable analysis from raw FASTQ files
+to peak annotation and downstream analysis.
+
+Author: ChIP-seq Pipeline Team
+Version: 1.0.0
+"""
+
+import pandas as pd
+import os
+from pathlib import Path
+
+# ---
+# 1. Configuration and Setup
+# ---
+
+# Load configuration from YAML file
+configfile: "config/config.yaml"
+
+# Load sample information from TSV file
+samples_df = pd.read_csv("config/samples.tsv", sep="\t", dtype=str)
+samples_df = samples_df.set_index("sample", drop=False)
+
+# Validate required columns
+required_columns = ["sample", "condition", "fastq_path", "peak_type"]
+for col in required_columns:
+    if col not in samples_df.columns:
+        raise ValueError(f"Required column '{col}' not found in samples.tsv")
+
+# Create convenience dictionaries
+SAMPLES = samples_df.index.tolist()
+CHIP_SAMPLES = samples_df[samples_df["control_sample"].notna()].index.tolist()
+CONTROL_SAMPLES = samples_df[samples_df["control_sample"].isna()].index.tolist()
+
+# ---
+# 2. Helper Functions
+# ---
+
+def get_fastq_path(wildcards):
+    """Get FASTQ file path for a given sample."""
+    return samples_df.loc[wildcards.sample, "fastq_path"]
+
+def get_control_bam(wildcards):
+    """Get the control BAM file for a given ChIP sample."""
+    chip_sample = wildcards.sample
+    control_sample = samples_df.loc[chip_sample, "control_sample"]
+    return f"results/04_processed_bam/{control_sample}.filtered.bam"
+
+def get_peak_type(wildcards):
+    """Get the peak type (narrow/broad) for a given sample."""
+    return samples_df.loc[wildcards.sample, "peak_type"]
+
+def get_peak_file(wildcards):
+    """Get the appropriate peak file based on peak type."""
+    sample = wildcards.sample
+    peak_type = samples_df.loc[sample, "peak_type"]
+    return f"results/05_peak_calling/{sample}/{sample}_peaks.{peak_type}Peak"
+
+# ---
+# 3. Target Rule (defines final desired outputs)
+# ---
+
+rule all:
+    input:
+        # Quality control reports
+        expand("results/01_fastqc_raw/{sample}_fastqc.html", sample=SAMPLES),
+        expand("results/01_fastqc_trimmed/{sample}_fastqc.html", sample=SAMPLES),
+
+        # Processed data
+        expand("results/04_processed_bam/{sample}.filtered.bam", sample=SAMPLES),
+        expand("results/06_bigwig_tracks/{sample}.bw", sample=SAMPLES),
+
+        # Peak calling results (only for ChIP samples)
+        expand("results/05_peak_calling/{sample}/{sample}_peaks.{peak_type}Peak",
+               zip, sample=CHIP_SAMPLES,
+               peak_type=[samples_df.loc[s, "peak_type"] for s in CHIP_SAMPLES]),
+
+        # Downstream analysis
+        expand("results/07_downstream_analysis/{sample}/annotation.done", sample=CHIP_SAMPLES),
+
+        # Aggregate reports
+        "results/multiqc_report.html"
+
+# ---
+# 4. Quality Control Rules
+# ---
+
+rule fastqc_raw:
+    """Run FastQC on raw FASTQ files."""
+    input:
+        fastq=get_fastq_path
+    output:
+        html="results/01_fastqc_raw/{sample}_fastqc.html",
+        zip="results/01_fastqc_raw/{sample}_fastqc.zip"
+    params:
+        outdir="results/01_fastqc_raw"
+    log:
+        "logs/fastqc_raw/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/qc.yaml"
+    shell:
+        """
+        fastqc -o {params.outdir} -t {threads} {input.fastq} &> {log}
+        """
+
+rule fastqc_trimmed:
+    """Run FastQC on trimmed FASTQ files."""
+    input:
+        fastq="results/02_trimmed_reads/{sample}.trimmed.fastq.gz"
+    output:
+        html="results/01_fastqc_trimmed/{sample}_fastqc.html",
+        zip="results/01_fastqc_trimmed/{sample}_fastqc.zip"
+    params:
+        outdir="results/01_fastqc_trimmed"
+    log:
+        "logs/fastqc_trimmed/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/qc.yaml"
+    shell:
+        """
+        fastqc -o {params.outdir} -t {threads} {input.fastq} &> {log}
+        """
+
+# ---
+# 5. Read Processing Rules
+# ---
+
+rule trimmomatic:
+    """Trim adapters and low-quality bases from FASTQ files."""
+    input:
+        fastq=get_fastq_path
+    output:
+        trimmed="results/02_trimmed_reads/{sample}.trimmed.fastq.gz"
+    params:
+        adapter_file=config["resources"]["adapter_file"],
+        clip_settings=config["trimmomatic"]["clip_settings"],
+        leading=config["trimmomatic"]["leading_quality"],
+        trailing=config["trimmomatic"]["trailing_quality"],
+        sliding_window=config["trimmomatic"]["sliding_window"],
+        min_len=config["trimmomatic"]["min_len"]
+    log:
+        "logs/trimmomatic/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/qc.yaml"
+    shell:
+        """
+        trimmomatic SE -threads {threads} -phred33 {input.fastq} {output.trimmed} \
+            ILLUMINACLIP:{params.adapter_file}:2:30:10 \
+            LEADING:{params.leading} TRAILING:{params.trailing} \
+            SLIDINGWINDOW:{params.sliding_window} MINLEN:{params.min_len} &> {log}
+        """
+
+# ---
+# 6. Alignment Rules
+# ---
+
+rule bowtie2_align:
+    """Align trimmed reads to reference genome using Bowtie2."""
+    input:
+        reads="results/02_trimmed_reads/{sample}.trimmed.fastq.gz"
+    output:
+        sam="results/03_alignment/{sample}.sam"
+    params:
+        index=config["resources"]["genome_index"]
+    log:
+        "logs/bowtie2/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/align.yaml"
+    shell:
+        """
+        bowtie2 -p {threads} -x {params.index} -U {input.reads} -S {output.sam} 2> {log}
+        """
+
+rule samtools_process:
+    """Convert SAM to BAM, sort, filter, and index."""
+    input:
+        sam="results/03_alignment/{sample}.sam"
+    output:
+        bam="results/04_processed_bam/{sample}.filtered.bam",
+        bai="results/04_processed_bam/{sample}.filtered.bam.bai"
+    params:
+        mapq=config["params"]["mapq_cutoff"],
+        tmp_bam=temp("results/04_processed_bam/{sample}.sorted.tmp.bam")
+    log:
+        "logs/samtools/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/align.yaml"
+    shell:
+        """
+        # Convert SAM to BAM and sort
+        samtools view -bS {input.sam} | samtools sort -@ {threads} -o {params.tmp_bam} - 2> {log}
+
+        # Filter for high-quality, uniquely mapped reads
+        samtools view -b -F 1804 -q {params.mapq} {params.tmp_bam} > {output.bam} 2>> {log}
+
+        # Index the filtered BAM file
+        samtools index {output.bam} 2>> {log}
+        """
+
+# ---
+# 7. Peak Calling Rules
+# ---
+
+rule macs3_callpeak:
+    """Call peaks using MACS3 with appropriate parameters for narrow/broad peaks."""
+    input:
+        chip="results/04_processed_bam/{sample}.filtered.bam",
+        control=get_control_bam
+    output:
+        narrow="results/05_peak_calling/{sample}/{sample}_peaks.narrowPeak",
+        broad="results/05_peak_calling/{sample}/{sample}_peaks.broadPeak",
+        summits="results/05_peak_calling/{sample}/{sample}_summits.bed"
+    params:
+        outdir="results/05_peak_calling/{sample}",
+        name="{sample}",
+        gsize=config["params"]["genome_size"],
+        q_narrow=config["macs3"]["q_value_narrow"],
+        cutoff_broad=config["macs3"]["broad_cutoff"],
+        peak_type=get_peak_type
+    log:
+        "logs/macs3/{sample}.log"
+    conda:
+        "envs/peaks.yaml"
+    run:
+        import os
+
+        # Determine which type of peak calling to perform
+        peak_type = params.peak_type
+
+        if peak_type == "broad":
+            # Call broad peaks
+            shell("""
+                macs3 callpeak -t {input.chip} -c {input.control} \
+                    -g {params.gsize} -n {params.name} -f BAMPE \
+                    --outdir {params.outdir} --broad --broad-cutoff {params.cutoff_broad} &> {log}
+            """)
+            # Remove narrow peak file if it exists
+            if os.path.exists(output.narrow):
+                os.remove(output.narrow)
+            if os.path.exists(output.summits):
+                os.remove(output.summits)
+        else:
+            # Call narrow peaks (default)
+            shell("""
+                macs3 callpeak -t {input.chip} -c {input.control} \
+                    -g {params.gsize} -n {params.name} -f BAMPE \
+                    --outdir {params.outdir} -q {params.q_narrow} &> {log}
+            """)
+            # Remove broad peak file if it exists
+            if os.path.exists(output.broad):
+                os.remove(output.broad)
+
+# ---
+# 8. Visualization Rules
+# ---
+
+rule deeptools_bamcoverage:
+    """Generate BigWig tracks for genome browser visualization."""
+    input:
+        bam="results/04_processed_bam/{sample}.filtered.bam",
+        bai="results/04_processed_bam/{sample}.filtered.bam.bai"
+    output:
+        bigwig="results/06_bigwig_tracks/{sample}.bw"
+    params:
+        binsize=config["deeptools"]["bin_size"],
+        normalization=config["deeptools"]["normalization"]
+    log:
+        "logs/bamcoverage/{sample}.log"
+    threads:
+        config["params"]["threads"]
+    conda:
+        "envs/peaks.yaml"
+    shell:
+        """
+        bamCoverage -b {input.bam} -o {output.bigwig} \
+            --normalizeUsing {params.normalization} \
+            --binSize {params.binsize} -p {threads} &> {log}
+        """
+
+# ---
+# 9. Downstream Analysis Rules
+# ---
+
+rule homer_analysis:
+    """Perform peak annotation and motif discovery using HOMER."""
+    input:
+        peaks=get_peak_file
+    output:
+        done=touch("results/07_downstream_analysis/{sample}/annotation.done")
+    params:
+        outdir="results/07_downstream_analysis/{sample}",
+        annotation_file="results/07_downstream_analysis/{sample}/{sample}.peak_annotation.txt",
+        motif_dir="results/07_downstream_analysis/{sample}/motifs",
+        genome=config["params"]["genome_size"],
+        motif_size=config["homer"]["motif_size"],
+        peak_type=get_peak_type
+    log:
+        "logs/homer/{sample}.log"
+    conda:
+        "envs/downstream.yaml"
+    shell:
+        """
+        # Create output directory
+        mkdir -p {params.outdir}
+
+        # Annotate peaks
+        annotatePeaks.pl {input.peaks} {params.genome} > {params.annotation_file} 2> {log}
+
+        # Perform motif discovery for narrow peaks only
+        if [[ "{params.peak_type}" == "narrow" ]]; then
+            findMotifsGenome.pl {input.peaks} {params.genome} {params.motif_dir} \
+                -size {params.motif_size} &>> {log}
+        fi
+        """
+
+# ---
+# 10. Aggregate Reporting Rules
+# ---
+
+rule multiqc:
+    """Aggregate quality control reports with MultiQC."""
+    input:
+        # FastQC reports
+        expand("results/01_fastqc_raw/{sample}_fastqc.zip", sample=SAMPLES),
+        expand("results/01_fastqc_trimmed/{sample}_fastqc.zip", sample=SAMPLES),
+        # Log files
+        expand("logs/bowtie2/{sample}.log", sample=SAMPLES),
+        expand("logs/macs3/{sample}.log", sample=CHIP_SAMPLES)
+    output:
+        "results/multiqc_report.html"
+    params:
+        outdir="results",
+        config_file="config/multiqc_config.yaml"
+    log:
+        "logs/multiqc.log"
+    conda:
+        "envs/qc.yaml"
+    shell:
+        """
+        multiqc --force --outdir {params.outdir} \
+            --filename multiqc_report.html \
+            results/ logs/ &> {log}
+        """
+
+# ---
+# 11. Utility Rules
+# ---
+
+rule clean:
+    """Remove intermediate files to save disk space."""
+    shell:
+        """
+        rm -rf results/03_alignment/
+        rm -rf results/04_processed_bam/*.sorted.tmp.bam
+        """
+
+rule report:
+    """Generate a comprehensive Snakemake report."""
+    output:
+        "results/workflow_report.html"
+    shell:
+        """
+        snakemake --report {output}
+        """
